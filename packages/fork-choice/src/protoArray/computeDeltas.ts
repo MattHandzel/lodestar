@@ -1,7 +1,7 @@
 import {EffectiveBalanceIncrements} from "@lodestar/state-transition";
 import {ValidatorIndex} from "@lodestar/types";
 import {ProtoArrayError, ProtoArrayErrorCode} from "./errors.js";
-import {VoteTracker} from "./interface.js";
+import {VoteIndices} from "./interface.js";
 
 // reuse arrays to avoid memory reallocation and gc
 const deltas = new Array<number>();
@@ -17,7 +17,8 @@ const deltas = new Array<number>();
  */
 export function computeDeltas(
   numProtoNodes: number,
-  votes: VoteTracker[],
+  voteCurrentIndices: VoteIndices,
+  voteNextIndices: VoteIndices,
   oldBalances: EffectiveBalanceIncrements,
   newBalances: EffectiveBalanceIncrements,
   equivocatingIndices: Set<ValidatorIndex>
@@ -33,15 +34,16 @@ export function computeDeltas(
   let equivocatingIndex = 0;
   let equivocatingValidatorIndex = equivocatingArray[equivocatingIndex];
 
-  for (let vIndex = 0; vIndex < votes.length; vIndex++) {
-    const vote = votes[vIndex];
+  // for (let vIndex = 0; vIndex < votes.length; vIndex++) {
+  for (let vIndex = 0; vIndex < voteNextIndices.length; vIndex++) {
+      currentIndex = voteCurrentIndices[vIndex];
+      nextIndex = voteNextIndices[vIndex];
+
     // There is no need to create a score change if the validator has never voted or both of their
     // votes are for the zero hash (genesis block)
-    if (vote === undefined) {
+    if (currentIndex === undefined && nextIndex === undefined) {
       continue;
     }
-    currentIndex = vote.currentIndex;
-    nextIndex = vote.nextIndex;
 
     // IF the validator was not included in the _old_ balances (i.e. it did not exist yet)
     // then say its balance was 0
@@ -65,7 +67,7 @@ export function computeDeltas(
         }
         deltas[currentIndex] -= oldBalance;
       }
-      vote.currentIndex = null;
+      voteCurrentIndices[vIndex] = null;
       equivocatingIndex++;
       equivocatingValidatorIndex = equivocatingArray[equivocatingIndex];
       continue;
@@ -96,7 +98,7 @@ export function computeDeltas(
         deltas[nextIndex] += newBalance;
       }
     }
-    vote.currentIndex = nextIndex;
+    voteCurrentIndices[vIndex] = nextIndex;
   }
 
   return deltas;

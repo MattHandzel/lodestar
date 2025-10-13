@@ -5,17 +5,21 @@ import {Epoch, RootHex, Slot, UintNum64} from "@lodestar/types";
 // Used for lightweight and easy comparison
 export const HEX_ZERO_HASH = "0x0000000000000000000000000000000000000000000000000000000000000000";
 
+// /**
+//  * Simplified 'latest message' with previous message
+//  * The index is relative to ProtoArray indices
+//  */
+// export type VoteTracker = {
+//   currentIndex: number | null;
+//   // if a vote is out of date (the voted index was in the past while proto array is pruned), it will be set to null
+//   nextIndex: number | null;
+//   nextEpoch: Epoch;
+// };
+
 /**
- * Simplified 'latest message' with previous message
  * The index is relative to ProtoArray indices
  */
-export type VoteTracker = {
-  currentIndex: number | null;
-  // if a vode is out of date (the voted index was in the past while proto array is pruned), it will be set to null
-  nextIndex: number | null;
-  nextEpoch: Epoch;
-};
-
+export type VoteIndices = (number | null)[]
 export enum ExecutionStatus {
   Valid = "Valid",
   Syncing = "Syncing",

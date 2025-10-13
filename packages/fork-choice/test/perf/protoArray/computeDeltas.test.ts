@@ -1,7 +1,7 @@
 import {beforeAll, bench, describe, setBenchOpts} from "@chainsafe/benchmark";
 import {EffectiveBalanceIncrements, getEffectiveBalanceIncrementsZeroed} from "@lodestar/state-transition";
 import {computeDeltas} from "../../../src/protoArray/computeDeltas.js";
-import {VoteTracker} from "../../../src/protoArray/interface.js";
+// import {VoteTracker} from "../../../src/protoArray/interface.js";
 
 describe("computeDeltas", () => {
   let oldBalances: EffectiveBalanceIncrements;
@@ -34,19 +34,26 @@ describe("computeDeltas", () => {
       bench({
         id: `computeDeltas ${numValidator} validators ${numProtoNode} proto nodes`,
         beforeEach: () => {
-          const votes: VoteTracker[] = [];
-          const epoch = 100_000;
+          // const votes: VoteTracker[] = [];
+          const voteCurrentIndices: (number | null)[] = [];
+          voteCurrentIndices.length = numValidator;
+          const voteNextIndices: (number | null)[] = [];
+          voteNextIndices.length = numValidator;
+          // const epoch = 100_000;
           for (let i = 0; i < numValidator; i++) {
-            votes.push({
-              currentIndex: Math.floor(numProtoNode / 2),
-              nextIndex: Math.floor(numProtoNode / 2) + 1,
-              nextEpoch: epoch,
-            });
+            // votes.push({
+            //   currentIndex: Math.floor(numProtoNode / 2),
+            //   nextIndex: Math.floor(numProtoNode / 2) + 1,
+            //   nextEpoch: epoch,
+            // });
+            voteCurrentIndices[i] = Math.floor(numProtoNode / 2);
+            voteNextIndices[i] = Math.floor(numProtoNode / 2) + 1;
           }
-          return votes;
+          // return votes;
+          return {voteCurrentIndices, voteNextIndices}
         },
-        fn: (votes) => {
-          computeDeltas(numProtoNode, votes, oldBalances, newBalances, new Set([1, 2, 3, 4, 5]));
+        fn: ({voteCurrentIndices, voteNextIndices}) => {
+          computeDeltas(numProtoNode, voteCurrentIndices, voteNextIndices, oldBalances, newBalances, new Set([1, 2, 3, 4, 5]));
         },
       });
     }

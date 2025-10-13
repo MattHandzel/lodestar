@@ -38,7 +38,7 @@ import {
   MaybeValidExecutionStatus,
   ProtoBlock,
   ProtoNode,
-  VoteTracker,
+  VoteIndices,
 } from "../protoArray/interface.js";
 import {ProtoArray} from "../protoArray/protoArray.js";
 import {ForkChoiceError, ForkChoiceErrorCode, InvalidAttestationCode, InvalidBlockCode} from "./errors.js";
@@ -92,10 +92,10 @@ export class ForkChoice implements IForkChoice {
   irrecoverableError?: Error;
   /**
    * Votes currently tracked in the protoArray
-   * Indexed by validator index
-   * Each vote contains the latest message and previous message
    */
-  private readonly votes: VoteTracker[] = [];
+  private readonly voteCurrentIndices: VoteIndices = [];
+  private readonly voteNextIndices: VoteIndices = [];
+  private readonly voteNextEpochs: Epoch[] = [];
 
   /**
    * Attestations that arrived at the current slot and must be queued for later processing.
@@ -146,7 +146,7 @@ export class ForkChoice implements IForkChoice {
     this.balances = this.fcStore.justified.balances;
 
     metrics?.forkChoice.votes.addCollect(() => {
-      metrics.forkChoice.votes.set(this.votes.length);
+      metrics.forkChoice.votes.set(this.voteNextEpochs.length);
       metrics.forkChoice.queuedAttestations.set(this.queuedAttestationsPreviousSlot);
       metrics.forkChoice.validatedAttestationDatas.set(this.validatedAttestationDatas.size);
       metrics.forkChoice.balancesLength.set(this.balances.length);
@@ -445,7 +445,8 @@ export class ForkChoice implements IForkChoice {
     const newBalances = this.fcStore.justified.balances;
     const deltas = computeDeltas(
       this.protoArray.nodes.length,
-      this.votes,
+      this.voteCurrentIndices,
+      this.voteNextIndices,
       oldBalances,
       newBalances,
       this.fcStore.equivocatingIndices
@@ -820,13 +821,14 @@ export class ForkChoice implements IForkChoice {
   }
 
   getLatestMessage(validatorIndex: ValidatorIndex): LatestMessage | undefined {
-    const vote = this.votes[validatorIndex];
-    if (vote === undefined) {
+    const nextIndex = this.voteNextIndices[validatorIndex];
+    const nextEpoch = this.voteNextEpochs[validatorIndex];
+    if (nextIndex === undefined || nextEpoch === undefined) {
       return undefined;
     }
     return {
-      epoch: vote.nextEpoch,
-      root: vote.nextIndex === null ? HEX_ZERO_HASH : this.protoArray.nodes[vote.nextIndex].blockRoot,
+      epoch: nextEpoch,
+      root: nextIndex === null ? HEX_ZERO_HASH : this.protoArray.nodes[nextIndex].blockRoot,
     };
   }
 
@@ -947,28 +949,28 @@ export class ForkChoice implements IForkChoice {
   prune(finalizedRoot: RootHex): ProtoBlock[] {
     const prunedNodes = this.protoArray.maybePrune(finalizedRoot);
     const prunedCount = prunedNodes.length;
-    for (let i = 0; i < this.votes.length; i++) {
-      const vote = this.votes[i];
-      // validator has never voted
-      if (vote === undefined) {
-        continue;
-      }
+    // for (let i = 0; i < this.votes.length; i++) {
+    for (let i = 0; i < this.voteNextEpochs.length; i++) {
+      const currentIndex = this.voteCurrentIndices[i];
 
-      if (vote.currentIndex !== null) {
-        if (vote.currentIndex >= prunedCount) {
-          vote.currentIndex -= prunedCount;
+      if (currentIndex !== null) {
+        if (currentIndex >= prunedCount) {
+          this.voteCurrentIndices[i] = currentIndex - prunedCount;
         } else {
           // the vote was for a pruned proto node
-          vote.currentIndex = null;
+          this.voteCurrentIndices[i] = null;
         }
       }
 
-      if (vote.nextIndex !== null) {
-        if (vote.nextIndex >= prunedCount) {
-          vote.nextIndex -= prunedCount;
+
+      const nextIndex = this.voteNextIndices[i];
+
+      if (nextIndex !== null) {
+        if (nextIndex >= prunedCount) {
+          this.voteNextIndices[i] = nextIndex - prunedCount;
         } else {
           // the vote was for a pruned proto node
-          vote.nextIndex = null;
+          this.voteNextIndices[i] = null;
         }
       }
     }
@@ -1438,23 +1440,17 @@ export class ForkChoice implements IForkChoice {
    * Add a validator's latest message to the tracked votes
    */
   private addLatestMessage(validatorIndex: ValidatorIndex, nextEpoch: Epoch, nextRoot: RootHex): void {
-    const vote = this.votes[validatorIndex];
     // should not happen, attestation is validated before this step
     const nextIndex = this.protoArray.indices.get(nextRoot);
     if (nextIndex === undefined) {
       throw new Error(`Could not find proto index for nextRoot ${nextRoot}`);
     }
 
-    if (vote === undefined) {
-      this.votes[validatorIndex] = {
-        currentIndex: null,
-        nextIndex,
-        nextEpoch,
-      };
-    } else if (nextEpoch > vote.nextEpoch) {
-      vote.nextIndex = nextIndex;
-      vote.nextEpoch = nextEpoch;
+    if (this.voteCurrentIndices[validatorIndex] === undefined) {
+      this.voteCurrentIndices[validatorIndex] = null;
     }
+    this.voteNextIndices[validatorIndex] = nextIndex;
+    this.voteNextEpochs[validatorIndex] = nextEpoch;
     // else its an old vote, don't count it
   }
 
